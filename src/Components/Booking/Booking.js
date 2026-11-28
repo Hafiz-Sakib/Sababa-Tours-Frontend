@@ -40,7 +40,9 @@ import {
   useReducedMotion,
 } from "../ui/Motion";
 import { auth } from "../../Firebase.init";
-import { API_BASE_URL } from "../../config";
+import { API_BASE_URL, REFUND_NOTE } from "../../config";
+import { ADVANCE_ONLY_WHEN_SCHEDULE_FREE, ADVANCE_PERCENT, HOLD_HOURS } from "../Utilities/payment";
+import { LOCK_DAYS } from "../Utilities/bookingRules";
 import { authFetch } from "../Utilities/authFetch";
 import { imgProps } from "../Utilities/image";
 import { CategoryPicker, StayFlightFields, TravelerFields } from "./TripExtras";
@@ -76,8 +78,8 @@ const howItWorks = [
 ];
 
 const faqs = [
-  { q: "Do I have to pay now?", a: "No. Submitting the form only sends a request. Payment steps are shared after we confirm availability." },
-  { q: "Can I change or cancel my request?", a: "Yes. You can cancel a pending request any time from My Bookings. For confirmed trips, please contact our team." },
+  { q: "Do I have to pay now?", a: `No. Submitting the form only sends a request. After we approve it, you pay a ${ADVANCE_PERCENT}% advance within ${HOLD_HOURS} hours to hold your date. The rest can be paid any time.` },
+  { q: "Can I change or cancel my request?", a: `Yes. From My Bookings you can edit or cancel until ${LOCK_DAYS} days before the trip date, even after it is confirmed. Closer than that, please contact our travel desk.` },
   { q: "Is the total price final?", a: "The total is the package price multiplied by travelers. Our team confirms the final amount with you." },
 ];
 
@@ -105,6 +107,13 @@ const fmtLong = (d) =>
   d
     ? new Date(`${d}T00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
     : "—";
+
+// last day the customer can still edit / cancel: LOCK_DAYS days before the trip (local YYYY-MM-DD)
+const lastChangeDay = (d) => {
+  const x = new Date(`${d}T00:00`);
+  x.setDate(x.getDate() - LOCK_DAYS);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+};
 
 const EASE = [0.22, 1, 0.36, 1];
 const inputBase =
@@ -241,6 +250,7 @@ const Receipt = ({ service, travelers, date, total, extras, className = "" }) =>
       </div>
       <div className="pt-2">
         <Row k={`${service.balance} × ${travelers}`} v={`BDT ${total.toLocaleString()}`} />
+        <Row k={`Advance after approval (${ADVANCE_PERCENT}%)`} v={`BDT ${Math.ceil((total * ADVANCE_PERCENT) / 100).toLocaleString()}`} />
       </div>
     </div>
     <div className="mt-3 flex items-end justify-between gap-4 border-t border-line pt-4">
@@ -249,7 +259,7 @@ const Receipt = ({ service, travelers, date, total, extras, className = "" }) =>
     </div>
     <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted">
       <FiClock size={14} className="mt-0.5 shrink-0" />
-      Nothing is charged now. Our team confirms the final amount and next steps within 24 hours.
+      Nothing is charged now. Our team replies within 24 hours. After approval, pay the {ADVANCE_PERCENT}% advance within {HOLD_HOURS} hours to hold your date.
     </p>
   </div>
 );
@@ -268,6 +278,7 @@ const Booking = () => {
   const [submitting, setSubmitting] = useState(false);
   const [lastBooking, setLastBooking] = useState(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [busy, setBusy] = useState([]); // days that already have another trip (public, dates only)
 
   // Form values survive a trip to the login page (restored from the draft)
   const draft = useMemo(() => loadDraft(bookingId), [bookingId]);
@@ -326,6 +337,18 @@ const Booking = () => {
       cancelled = true;
     };
   }, [bookingId]);
+
+  // 1b. Busy days for the calendar. A failure just means no dots are shown.
+  useEffect(() => {
+    let off = false;
+    fetch(`${API_BASE_URL}/api/schedule/busy`)
+      .then((r) => (r.ok ? r.json() : { days: [] }))
+      .then((d) => !off && Array.isArray(d.days) && setBusy(d.days))
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, []);
 
   // 2. If logged in, check whether the user already has an active request
   useEffect(() => {
@@ -782,6 +805,7 @@ const Booking = () => {
                             <TripCalendar
                               value={date}
                               min={todayLocal()}
+                              busy={busy}
                               onChange={(d) => {
                                 setDate(d);
                                 setErrors((p) => ({ ...p, date: "" }));
@@ -789,6 +813,19 @@ const Booking = () => {
                             />
                           </div>
                           <FieldError msg={e.date} />
+                          <div className="mt-4 rounded-2xl bg-sandy p-3.5 text-xs leading-relaxed text-muted ring-1 ring-line">
+                            {ADVANCE_ONLY_WHEN_SCHEDULE_FREE ? (
+                              <>
+                                <b className="text-ink">Free day:</b> after we approve, pay a {ADVANCE_PERCENT}% advance within {HOLD_HOURS} hours to hold it.{" "}
+                                <b className="text-ink">Busy day (dot):</b> another trip is already booked, so our desk confirms yours directly and no advance is needed.
+                              </>
+                            ) : (
+                              <>
+                                After we approve, pay a {ADVANCE_PERCENT}% advance within {HOLD_HOURS} hours to hold your date. Days with a dot already have another trip booked.
+                              </>
+                            )}
+                            {date && busy.includes(date) && <b className="mt-1.5 block text-amber-700">Your picked day already has another trip.</b>}
+                          </div>
                         </div>
                         <div>
                           <Heading title={date ? fmtLong(date) : "Then review your day"} text={date ? "Your preferred start date." : "Select a date on the calendar."} />
@@ -899,7 +936,7 @@ const Booking = () => {
                     {/* STEP 4 — confirm */}
                     {step === 4 && (
                       <div className="space-y-4">
-                        <Heading title="Review your request" text="Check everything once. You can still cancel while it is pending." />
+                        <Heading title="Review your request" text="Check everything once. You can still change or cancel from My Bookings." />
                         {[
                           [0, "Trip", service.name, `${travelers} ${travelers === 1 ? "traveler" : "travelers"}`],
                           [1, "Trip date", fmtLong(date), service.duration || ""],
@@ -933,6 +970,19 @@ const Booking = () => {
                         <div className="lg:hidden">
                           <Receipt service={service} travelers={travelers} date={date} total={total} extras={extras} />
                         </div>
+                        <div className="rounded-2xl bg-sandy p-4 ring-1 ring-line">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Payment &amp; cancellation</p>
+                          <ul className="mt-2 space-y-2 text-sm text-muted">
+                            <li className="flex gap-2"><FiCheck className="mt-0.5 shrink-0 text-brand-ink" /><span>Total estimate <b className="text-ink">BDT {total.toLocaleString()}</b>. Nothing is charged now.</span></li>
+                            <li className="flex gap-2"><FiCheck className="mt-0.5 shrink-0 text-brand-ink" /><span>
+                              {ADVANCE_ONLY_WHEN_SCHEDULE_FREE && busy.includes(date)
+                                ? "Your day already has another trip, so our desk confirms it directly with no advance."
+                                : <>After we approve, pay <b className="text-ink">BDT {Math.ceil((total * ADVANCE_PERCENT) / 100).toLocaleString()}</b> ({ADVANCE_PERCENT}%) within <b className="text-ink">{HOLD_HOURS} hours</b>. If it is not paid in time, the booking is cancelled automatically.</>}
+                            </span></li>
+                            <li className="flex gap-2"><FiCheck className="mt-0.5 shrink-0 text-brand-ink" /><span>Edit or cancel from My Bookings until <b className="text-ink">{LOCK_DAYS} days before the trip</b>{date ? <> (last day: <b className="text-ink">{fmtLong(lastChangeDay(date))}</b>)</> : null}. After that, please contact our desk.</span></li>
+                            <li className="flex gap-2"><FiCheck className="mt-0.5 shrink-0 text-brand-ink" /><span>{REFUND_NOTE}</span></li>
+                          </ul>
+                        </div>
                         <div className="flex items-start gap-3 rounded-2xl bg-amber-50 p-3.5 text-sm text-amber-900 ring-1 ring-amber-300">
                           <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-amber-500 text-white">
                             <FiClock size={16} />
@@ -956,7 +1006,7 @@ const Booking = () => {
                             <FiCheck size={14} strokeWidth={3} />
                           </span>
                           <span className="text-sm leading-relaxed text-muted">
-                            I understand the total estimate is <b className="text-ink">BDT {total.toLocaleString()}</b>, that the final amount is confirmed by the travel desk, and that I can cancel while the request is pending.
+                            I understand the total estimate is <b className="text-ink">BDT {total.toLocaleString()}</b>, that the final amount is confirmed by the travel desk, that a {ADVANCE_PERCENT}% advance is due within {HOLD_HOURS} hours after approval, and that changes and cancellations close {LOCK_DAYS} days before the trip.
                           </span>
                         </label>
                         {!user && (
@@ -1022,7 +1072,7 @@ const Booking = () => {
             <div className="sticky top-24 space-y-3">
               <Receipt service={service} travelers={travelers} date={date} total={total} extras={extras} />
               <ul className="grid grid-cols-2 gap-2 px-2 text-[11px] font-semibold text-muted">
-                {["No payment now", "Reply within 24h", "Cancel while pending", "Secure login"].map((t) => (
+                {["No payment now", "Reply within 24h", `Free changes until ${LOCK_DAYS} days before`, "Secure login"].map((t) => (
                   <li key={t} className="flex items-center gap-1.5">
                     <FiCheck className="text-brand-ink" /> {t}
                   </li>

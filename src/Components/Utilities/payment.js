@@ -9,7 +9,7 @@ export const ADVANCE_PERCENT = 30; // advance the client must pay once the admin
 export const HOLD_HOURS = 72; // unpaid advance => booking auto-cancels after this many hours
 // true  = the advance is asked only when that trip date is still free in the schedule
 // false = the advance is asked for every confirmation
-export const ADVANCE_ONLY_WHEN_SCHEDULE_FREE = true;
+export const ADVANCE_ONLY_WHEN_SCHEDULE_FREE = false;
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;

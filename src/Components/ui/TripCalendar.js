@@ -1,6 +1,6 @@
 // src/Components/ui/TripCalendar.js
 // Month calendar (Nikah-style): a soft ink disc springs to the picked day, months slide the way you travel.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 
@@ -8,7 +8,8 @@ const DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const iso = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-const TripCalendar = ({ value, onChange, min, maxDays = 365 }) => {
+const TripCalendar = ({ value, onChange, min, maxDays = 365, busy }) => {
+  const busySet = useMemo(() => new Set(Array.isArray(busy) ? busy : []), [busy]);
   const minDate = new Date(`${min}T00:00`);
   const max = iso(new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate() + maxDays));
   const start = value ? new Date(`${value}T00:00`) : minDate;
@@ -61,6 +62,7 @@ const TripCalendar = ({ value, onChange, min, maxDays = 365 }) => {
           const k = iso(new Date(y, m, d));
           const off = k < min || k > max;
           const sel = value === k;
+          const isBusy = !off && busySet.has(k);
           return (
             <button
               key={k}
@@ -68,12 +70,15 @@ const TripCalendar = ({ value, onChange, min, maxDays = 365 }) => {
               disabled={off}
               onClick={() => onChange(k)}
               aria-pressed={sel}
+              title={isBusy ? "Another trip is already booked on this day" : undefined}
               className={`relative flex aspect-square items-center justify-center rounded-2xl text-sm font-medium transition ${
                 sel
                   ? "text-white"
                   : off
                     ? "text-muted/40"
-                    : "bg-sandy text-ink hover:bg-brand/10 hover:text-brand-ink"
+                    : isBusy
+                      ? "bg-sandy text-ink ring-1 ring-amber-300 hover:bg-brand/10 hover:text-brand-ink"
+                      : "bg-sandy text-ink hover:bg-brand/10 hover:text-brand-ink"
               }`}
             >
               {sel && (
@@ -84,10 +89,16 @@ const TripCalendar = ({ value, onChange, min, maxDays = 365 }) => {
                 />
               )}
               <span className="relative">{d}</span>
+              {isBusy && !sel && <span aria-hidden className="absolute bottom-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
             </button>
           );
         })}
       </div>
+      {busySet.size > 0 && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-muted">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" /> Another trip is already booked on this day
+        </p>
+      )}
     </div>
   );
 };

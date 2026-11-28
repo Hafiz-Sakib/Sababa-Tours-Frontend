@@ -19,6 +19,7 @@ import {
   FiRefreshCw,
   FiUsers,
 } from "react-icons/fi";
+import { FaWhatsapp } from "react-icons/fa";
 import { auth } from "../../Firebase.init";
 import { API_BASE_URL } from "../../config";
 import { authFetch } from "../Utilities/authFetch";
@@ -430,9 +431,27 @@ const BillingPage = () => {
               <PillTabs id="billing-tabs" items={tabs} value={tab} onChange={setTab} />
               <div className="flex gap-2">
                 {tab === "invoice" && (
-                  <ActionBtn tone="update" icon={FiPrinter} onClick={() => window.print()}>
-                    Download PDF
-                  </ActionBtn>
+                  <>
+                    <ActionBtn
+                      tone="billing"
+                      icon={FaWhatsapp}
+                      onClick={() => {
+                        const m = moneyOf(b);
+                        const text = [
+                          `Sababa Tours invoice ${invoiceNo(b)}`,
+                          `${b.serviceName} · ${fmtDate(b.preferredDate)}`,
+                          `Total ${money(m.total)} · Paid ${money(m.paid)}`,
+                          `${window.location.origin}/my-bookings/${b._id}/billing`,
+                        ].join("\n");
+                        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+                      }}
+                    >
+                      Share on WhatsApp
+                    </ActionBtn>
+                    <ActionBtn tone="update" icon={FiPrinter} onClick={() => window.print()}>
+                      Download PDF
+                    </ActionBtn>
+                  </>
                 )}
                 <ActionBtn tone="quiet" icon={FiRefreshCw} onClick={load}>
                   Refresh
