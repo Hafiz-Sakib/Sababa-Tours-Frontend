@@ -14,6 +14,7 @@ import { auth } from "../../Firebase.init";
 import { AnimatePresence, LayoutGroup, Magnetic, motion } from "../ui/Motion";
 import ThemeToggle from "../ui/ThemeToggle";
 import toast from "react-hot-toast";
+import { useBookingAlerts } from "../Utilities/bookingAlerts";
 
 const links = [
   { id: "home", name: "Home", path: "/", icon: "home" },
@@ -46,6 +47,22 @@ const idForPath = (pathname, extra) => {
   return hit ? hit.id : "";
 };
 
+/* red count bubble (Facebook style) */
+const Badge = ({ n, className = "" }) =>
+  n > 0 ? (
+    <motion.span
+      key={n}
+      initial={{ scale: 0.4, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 500, damping: 18 }}
+      role="status"
+      aria-label={`${n} booking update${n > 1 ? "s" : ""}`}
+      className={`absolute z-10 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-surface ${className}`}
+    >
+      {n > 9 ? "9+" : n}
+    </motion.span>
+  ) : null;
+
 /* Desktop pill: icon + label tabs, one teal indicator glides to the active tab */
 const NavPill = ({ items, active }) => {
   const [hover, setHover] = useState(null);
@@ -65,6 +82,7 @@ const NavPill = ({ items, active }) => {
                     <Icon className="h-[15px] w-[15px]" strokeWidth={2.1} active={on} />
                     {l.name}
                   </span>
+                  <Badge n={l.badge} className="-right-1 -top-1" />
                 </Link>
               </li>
             );
@@ -85,7 +103,7 @@ const Avatar = ({ user, size = "h-8 w-8", text = "text-sm" }) =>
   );
 
 /* one row of the profile sheet */
-const SheetRow = ({ to, icon, label, hint, onClick }) => {
+const SheetRow = ({ to, icon, label, hint, onClick, badge = 0 }) => {
   const Icon = ICONS[icon];
   return (
     <Link to={to} onClick={onClick} className="group flex items-center gap-3 rounded-2xl px-3 py-3 transition hover:bg-sandy">
@@ -96,6 +114,9 @@ const SheetRow = ({ to, icon, label, hint, onClick }) => {
         <span className="block text-sm font-bold text-ink">{label}</span>
         {hint && <span className="block truncate text-xs text-muted">{hint}</span>}
       </span>
+      {badge > 0 && (
+        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold leading-none text-white">{badge > 9 ? "9+" : badge}</span>
+      )}
       <FiChevronRight className="text-muted transition group-hover:translate-x-0.5" />
     </Link>
   );
@@ -110,11 +131,12 @@ const NavBar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isAdmin = user?.email === ADMIN_EMAIL;
+  const alerts = useBookingAlerts(user, location.pathname);
 
   /* extra desktop tabs for signed-in people: their bookings, plus the dashboard for the admin (who can also book trips) */
   const account = user
     ? [
-        { id: "bookings", name: "My Bookings", path: "/my-bookings", icon: "bookings" },
+        { id: "bookings", name: "My Bookings", path: "/my-bookings", icon: "bookings", badge: alerts },
         ...(isAdmin ? [{ id: "admin", name: "Admin", path: "/admin", icon: "admin" }] : []),
       ]
     : [];
@@ -312,7 +334,7 @@ const NavBar = () => {
 
                     <div className="mt-2 space-y-0.5">
                       {user && isAdmin && <SheetRow to="/admin" icon="admin" label="Admin Dashboard" hint="Manage packages, bookings and users" onClick={closeSheet} />}
-                      {user && <SheetRow to="/my-bookings" icon="bookings" label="My Bookings" hint="Your trips and their status" onClick={closeSheet} />}
+                      {user && <SheetRow to="/my-bookings" icon="bookings" label="My Bookings" hint="Your trips and their status" onClick={closeSheet} badge={alerts} />}
                     </div>
 
                     <div className="mt-2 space-y-2">
@@ -331,7 +353,7 @@ const NavBar = () => {
           <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[45] flex justify-center px-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] xl:hidden">
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-[max(0.6rem,env(safe-area-inset-bottom))] bg-page" />
             <TabBar
-              tabs={tabs}
+              tabs={tabs.map((t) => (t.id === "profile" ? { ...t, badge: alerts } : t))}
               value={tabValue}
               onChange={goTab}
               onReselect={(id) => (id === "profile" ? setSheet((s) => !s) : window.scrollTo({ top: 0, behavior: "smooth" }))}

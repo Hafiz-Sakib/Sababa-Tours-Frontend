@@ -92,6 +92,19 @@ export default function TabBar({ tabs = [], value = "", onChange, onReselect, cl
                       <Icon className="h-5 w-5" strokeWidth={on ? 2.25 : 2} active={playing === t.id} />
                     </motion.span>
                   </span>
+                  {t.badge > 0 && (
+                    <motion.span
+                      key={t.badge}
+                      initial={still ? false : { scale: 0.4, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 18 }}
+                      role="status"
+                      aria-label={`${t.badge} update${t.badge > 1 ? "s" : ""}`}
+                      className="absolute -right-0.5 -top-1 z-10 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-surface"
+                    >
+                      {t.badge > 9 ? "9+" : t.badge}
+                    </motion.span>
+                  )}
                 </span>
                 <motion.span
                   animate={still ? undefined : { y: on ? 0 : 1, opacity: on ? 1 : 0.7 }}
